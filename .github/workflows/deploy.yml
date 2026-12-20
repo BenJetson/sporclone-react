@@ -1,50 +1,47 @@
-# Deployment GitHub Action
-# Original: https://cmichel.medium.com/how-to-deploy-a-create-react-app-with-github-actions-5e01f7a7b6b
+# Deploys the site to GitHub Pages using the official Pages actions.
+# Requires Settings -> Pages -> Source to be set to "GitHub Actions".
 
 name: Deploy
 on:
   push:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
 jobs:
-  deploy:
-    permissions:
-      contents: write
+  build:
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        node-version: [14.x]
     steps:
-      - uses: actions/checkout@v1
-      - name: Use Node.js ${{ matrix.node-version }}
-        uses: actions/setup-node@v1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: ${{ matrix.node-version }}
-      - uses: actions/cache@v4
-        with:
-          path: "**/node_modules"
-          key: ${{ runner.os }}-modules-${{ hashFiles('**/yarn.lock') }}
+          node-version: 14.x
+          cache: yarn
       - name: Install Packages
-        run: yarn
+        run: yarn install --frozen-lockfile
+      - name: Generate game index
+        run: python3 ./scripts/index_generator.py
+      - name: Build
+        run: yarn build
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build
 
-      # SSH setup bits reference:
-      # https://www.webfactory.de/blog/use-ssh-key-for-private-repositories-in-github-actions
-      - name: Setup SSH Keys and known_hosts
-        env:
-          SSH_AUTH_SOCK: /tmp/ssh_agent.sock
-          DEPLOY_KEY: ${{ secrets.DEPLOY_KEY }}
-        run: |
-          mkdir -p ~/.ssh
-          ssh-keyscan github.com >> ~/.ssh/known_hosts
-          ssh-agent -a $SSH_AUTH_SOCK > /dev/null
-          ssh-add - <<< "$DEPLOY_KEY"
-
-      - name: Build and Deploy
-        env:
-          SSH_AUTH_SOCK: /tmp/ssh_agent.sock
-        run: |
-          git remote remove origin
-          git remote add origin git@github.com:BenJetson/sporclone-react
-          git config --global user.name "Ben Godfrey (via Deploy)"
-          git config --global user.email "BenJetson@users.noreply.github.com"
-          yarn deploy
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
