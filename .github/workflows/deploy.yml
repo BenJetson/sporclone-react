@@ -28,10 +28,10 @@ jobs:
           cache: yarn
       - name: Install Packages
         run: yarn install --frozen-lockfile
-      - name: Generate game index
-        run: python3 ./scripts/index_generator.py
       - name: Build
         run: yarn build
+      - name: Generate game index
+        run: python3 ./scripts/index_generator.py
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build
